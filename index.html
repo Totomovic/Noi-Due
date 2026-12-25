@@ -19,6 +19,7 @@
   <style>
     :root {
       --accent: #FF375F;
+      --danger: #FF3B30;
       --bg: #F2F2F7;
       --card: rgba(255, 255, 255, 0.92);
       --text: #1C1C1E;
@@ -41,33 +42,12 @@
       color: var(--text);
     }
 
-    .app {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .view {
-      position: relative;
-      flex: 1;
-      width: 100%;
-      height: 100%;
-      display: none;
-    }
-
+    .app { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; }
+    .view { position: relative; flex: 1; width: 100%; height: 100%; display: none; }
     .view.active { display: block; }
 
-    #map {
-      width: 100%;
-      height: 100%;
-      z-index: 1;
-    }
-
-    .leaflet-tile-pane {
-      filter: saturate(0.85) brightness(1.03) contrast(0.97);
-    }
+    #map { width: 100%; height: 100%; z-index: 1; }
+    .leaflet-tile-pane { filter: saturate(0.85) brightness(1.03) contrast(0.97); }
 
     .top-bar {
       position: fixed;
@@ -112,6 +92,7 @@
     }
 
     .heart-pin {
+      position: relative;
       width: 38px;
       height: 38px;
       border-radius: 50% 50% 50% 0;
@@ -124,11 +105,25 @@
       justify-content: center;
     }
 
-    .heart-pin span {
+    .heart-pin span { transform: rotate(45deg); color: #fff; font-size: 16px; line-height: 1; }
+
+    .pin-badge {
+      position: absolute;
+      top: -7px;
+      right: -7px;
       transform: rotate(45deg);
+      background: #1C1C1E;
       color: #fff;
-      font-size: 16px;
-      line-height: 1;
+      font-style: normal;
+      font-size: 11px;
+      font-weight: 700;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 4px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
     .sheet {
@@ -147,7 +142,7 @@
       padding: 10px 18px 18px;
       transform: translateY(120%);
       transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-      max-height: 62vh;
+      max-height: 64vh;
       overflow-y: auto;
     }
 
@@ -160,6 +155,21 @@
       background: rgba(60, 60, 67, 0.25);
       margin: 0 auto 12px;
     }
+
+    .dates-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+
+    .date-chip {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .date-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 
     .carousel {
       display: flex;
@@ -179,13 +189,7 @@
       background: #e5e5ea;
     }
 
-    .sheet-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 12px;
-    }
-
+    .sheet-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
     .sheet h2 { margin: 0; font-size: 20px; }
     .meta { color: var(--muted); font-size: 13px; margin-top: 3px; }
     .note { margin: 10px 0 0; font-size: 15px; line-height: 1.45; }
@@ -201,18 +205,24 @@
       cursor: pointer;
     }
 
+    .delete-btn {
+      margin-top: 8px;
+      border: none;
+      background: rgba(255, 59, 48, 0.12);
+      color: var(--danger);
+      font-weight: 600;
+      font-size: 13px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
     #list-view {
       overflow-y: auto;
       padding: calc(16px + var(--safe-top)) 16px calc(92px + var(--safe-bottom));
     }
 
-    .list-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 14px;
-    }
-
+    .list-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
     .list-top h1 { margin: 0; font-size: 26px; }
 
     .place-card {
@@ -226,21 +236,13 @@
       align-items: center;
     }
 
-    .place-thumb {
-      width: 74px;
-      height: 74px;
-      border-radius: 14px;
-      object-fit: cover;
-      background: #e5e5ea;
-      flex-shrink: 0;
-    }
-
+    .place-thumb { width: 74px; height: 74px; border-radius: 14px; object-fit: cover; background: #e5e5ea; flex-shrink: 0; }
     .place-info { flex: 1; min-width: 0; }
     .place-title { font-weight: 700; font-size: 16px; }
     .place-addr { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
     .map-link-btn {
-      margin-top: 8px;
       border: none;
       background: rgba(255, 55, 95, 0.12);
       color: var(--accent);
@@ -314,11 +316,7 @@
       font-family: inherit;
     }
 
-    .modal-actions {
-      display: flex;
-      gap: 10px;
-      justify-content: flex-end;
-    }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
   </style>
 </head>
 <body>
@@ -341,6 +339,7 @@
 
     <aside id="sheet" class="sheet" aria-live="polite">
       <div class="grabber"></div>
+      <div id="sheet-dates" class="dates-list" style="display:none;"></div>
       <div id="sheet-carousel" class="carousel"></div>
       <div class="sheet-header">
         <div>
@@ -350,17 +349,12 @@
         <button class="close-btn" id="close-sheet" aria-label="Chiudi">✕</button>
       </div>
       <p id="sheet-note" class="note"></p>
+      <button class="delete-btn" id="delete-sheet-place" style="margin-top:14px;">Elimina questo ricordo</button>
     </aside>
 
     <nav class="navbar">
-      <button class="nav-btn active" data-tab="map">
-        <span>🗺️</span>
-        <span>Mappa</span>
-      </button>
-      <button class="nav-btn" data-tab="list">
-        <span>📍</span>
-        <span>Posti</span>
-      </button>
+      <button class="nav-btn active" data-tab="map"><span>🗺️</span><span>Mappa</span></button>
+      <button class="nav-btn" data-tab="list"><span>📍</span><span>Posti</span></button>
     </nav>
   </div>
 
@@ -369,6 +363,7 @@
       <h3 style="margin:0;">Nuovo ricordo</h3>
       <input type="text" id="place-title" placeholder="Nome del posto" required>
       <input type="text" id="place-addr" placeholder="Zona o indirizzo" required>
+      <input type="date" id="place-date">
       <input type="text" id="place-coords" placeholder="Coordinate lat, lon (es. 41.8902, 12.4922)" value="41.8902, 12.4922">
       <textarea id="place-note" rows="3" placeholder="La vostra dedica..."></textarea>
       <input type="file" id="place-photos" accept="image/*" multiple>
@@ -381,62 +376,41 @@
 
   <script>
     const STORAGE_KEY = 'noi_due_places_v1';
+    const SEED_KEY = 'noi_due_seeded_v1';
 
     const DEFAULT_PLACES = [
-      {
-        id: 'ponte-sisto',
-        title: 'Trastevere — Ponte Sisto',
-        address: 'Ponte Sisto, Roma',
-        lat: 41.8924,
-        lng: 12.4716,
-        note: 'Passeggiata al tramonto guardando il Tevere.',
-        photos: []
-      },
-      {
-        id: 'pincio',
-        title: 'Terrazza del Pincio',
-        address: 'Viale Gabriele D’Annunzio, Roma',
-        lat: 41.9114,
-        lng: 12.4766,
-        note: 'La vista su Piazza del Popolo che non stanca mai.',
-        photos: []
-      },
-      {
-        id: 'gianicolo',
-        title: 'Belvedere del Gianicolo',
-        address: 'Passeggiata del Gianicolo, Roma',
-        lat: 41.8916,
-        lng: 12.4612,
-        note: 'Una delle sere più belle dell’anno.',
-        photos: []
-      },
-      {
-        id: 'colosseo',
-        title: 'Colosseo & Colle Oppio',
-        address: 'Piazza del Colosseo, Roma',
-        lat: 41.8902,
-        lng: 12.4922,
-        note: 'Il punto da cui è iniziato tutto.',
-        photos: []
-      }
+      { id: 'ponte-sisto', title: 'Trastevere — Ponte Sisto', address: 'Ponte Sisto, Roma', date: '2026-06-15', lat: 41.8924, lng: 12.4716, note: 'Passeggiata al tramonto guardando il Tevere.', photos: [] },
+      { id: 'pincio', title: 'Terrazza del Pincio', address: 'Viale Gabriele D’Annunzio, Roma', date: '2026-07-20', lat: 41.9114, lng: 12.4766, note: 'La vista su Piazza del Popolo che non stanca mai.', photos: [] },
+      { id: 'gianicolo', title: 'Belvedere del Gianicolo', address: 'Passeggiata del Gianicolo, Roma', date: '2026-09-05', lat: 41.8916, lng: 12.4612, note: 'Una delle sere più belle dell’anno.', photos: [] },
+      { id: 'colosseo', title: 'Colosseo & Colle Oppio', address: 'Piazza del Colosseo, Roma', date: '2026-10-12', lat: 41.8902, lng: 12.4922, note: 'Il punto da cui è iniziato tutto.', photos: [] }
     ];
 
     function loadPlaces() {
       try {
+        const seeded = localStorage.getItem(SEED_KEY);
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return DEFAULT_PLACES;
-        const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) && parsed.length ? parsed : DEFAULT_PLACES;
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+        if (!seeded) {
+          localStorage.setItem(SEED_KEY, '1');
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_PLACES));
+          return [...DEFAULT_PLACES];
+        }
+        return [];
       } catch {
-        return DEFAULT_PLACES;
+        return [...DEFAULT_PLACES];
       }
     }
 
-    function savePlaces(places) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(places));
+    function savePlaces(list) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
     }
 
     let places = loadPlaces();
+    let activePlaceId = null;
+    let activeGroupKey = null;
 
     const map = L.map('map', { zoomControl: false }).setView([41.8902, 12.4922], 13);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -446,18 +420,35 @@
 
     const markersLayer = L.layerGroup().addTo(map);
 
-    function createHeartIcon() {
+    function coordKey(place) {
+      return `${Number(place.lat).toFixed(4)},${Number(place.lng).toFixed(4)}`;
+    }
+
+    function groupPlacesByCoord(list) {
+      const groups = new Map();
+      list.forEach((place) => {
+        const key = coordKey(place);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(place);
+      });
+      return groups;
+    }
+
+    function createHeartIcon(count = 1) {
+      const badge = count > 1 ? `<i class="pin-badge">${count}</i>` : '';
       return L.divIcon({
         className: '',
-        html: '<div class="heart-pin"><span>♥</span></div>',
+        html: `<div class="heart-pin"><span>♥</span>${badge}</div>`,
         iconSize: [38, 38],
         iconAnchor: [19, 38]
       });
     }
 
-    function openSheet(place) {
+    function renderSingleMemory(place) {
+      activePlaceId = place.id;
       const carousel = document.getElementById('sheet-carousel');
       carousel.innerHTML = '';
+
       if (place.photos && place.photos.length) {
         place.photos.forEach((src) => {
           const img = document.createElement('img');
@@ -471,22 +462,73 @@
       }
 
       document.getElementById('sheet-title').textContent = place.title;
-      document.getElementById('sheet-meta').textContent = place.address;
+      document.getElementById('sheet-meta').textContent = place.date ? `${place.address} · ${place.date}` : place.address;
       document.getElementById('sheet-note').textContent = place.note || '';
+    }
+
+    function openGroupSheet(key, selectedId = null) {
+      const groups = groupPlacesByCoord(places);
+      const group = groups.get(key);
+      if (!group || !group.length) return closeSheet();
+
+      activeGroupKey = key;
+      const sorted = [...group].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const current = sorted.find((p) => p.id === selectedId) || sorted[0];
+      const datesEl = document.getElementById('sheet-dates');
+      datesEl.innerHTML = '';
+
+      if (sorted.length > 1) {
+        datesEl.style.display = 'flex';
+        sorted.forEach((item) => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'date-chip' + (item.id === current.id ? ' active' : '');
+          chip.textContent = item.date || 'Senza data';
+          chip.addEventListener('click', () => openGroupSheet(key, item.id));
+          datesEl.appendChild(chip);
+        });
+      } else {
+        datesEl.style.display = 'none';
+      }
+
+      renderSingleMemory(current);
       document.getElementById('sheet').classList.add('open');
     }
 
     function closeSheet() {
+      activePlaceId = null;
+      activeGroupKey = null;
       document.getElementById('sheet').classList.remove('open');
+    }
+
+    function deletePlace(id) {
+      const target = places.find((p) => p.id === id);
+      if (!target) return;
+      if (!confirm(`Eliminare "${target.title}"${target.date ? ' (' + target.date + ')' : ''}?`)) return;
+
+      const key = coordKey(target);
+      places = places.filter((p) => p.id !== id);
+      savePlaces(places);
+      renderMarkers();
+      renderList();
+
+      if (activeGroupKey === key) {
+        const remaining = groupPlacesByCoord(places).get(key);
+        if (remaining && remaining.length) openGroupSheet(key);
+        else closeSheet();
+      }
     }
 
     function renderMarkers() {
       markersLayer.clearLayers();
-      places.forEach((place) => {
-        const marker = L.marker([place.lat, place.lng], { icon: createHeartIcon() });
+      const groups = groupPlacesByCoord(places);
+
+      groups.forEach((group, key) => {
+        const first = group[0];
+        const marker = L.marker([first.lat, first.lng], { icon: createHeartIcon(group.length) });
         marker.on('click', () => {
-          map.flyTo([place.lat, place.lng], Math.max(map.getZoom(), 15), { duration: 0.6 });
-          openSheet(place);
+          map.flyTo([first.lat, first.lng], Math.max(map.getZoom(), 15), { duration: 0.6 });
+          openGroupSheet(key);
         });
         marker.addTo(markersLayer);
       });
@@ -496,6 +538,11 @@
       const container = document.getElementById('places-list');
       container.innerHTML = '';
 
+      if (!places.length) {
+        container.innerHTML = '<p class="meta">Nessun ricordo salvato. Tocca "+ Aggiungi" per iniziare.</p>';
+        return;
+      }
+
       places.forEach((place) => {
         const card = document.createElement('article');
         card.className = 'place-card';
@@ -503,34 +550,41 @@
         const thumb = document.createElement('img');
         thumb.className = 'place-thumb';
         thumb.alt = place.title;
-        if (place.photos && place.photos[0]) {
-          thumb.src = place.photos[0];
-        } else {
-          thumb.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#FFE5EA"/><text x="50%" y="56%" dominant-baseline="middle" text-anchor="middle" font-size="44" fill="#FF375F">♥</text></svg>'
-          );
-        }
+        thumb.src = (place.photos && place.photos[0])
+          ? place.photos[0]
+          : 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#FFE5EA"/><text x="50%" y="56%" dominant-baseline="middle" text-anchor="middle" font-size="44" fill="#FF375F">♥</text></svg>');
 
         const info = document.createElement('div');
         info.className = 'place-info';
         info.innerHTML = `
           <div class="place-title">${place.title}</div>
-          <div class="place-addr">${place.address}</div>
+          <div class="place-addr">${place.address}${place.date ? ' · ' + place.date : ''}</div>
         `;
 
-        const btn = document.createElement('button');
-        btn.className = 'map-link-btn';
-        btn.textContent = 'Vedi sulla mappa';
-        btn.addEventListener('click', () => {
+        const actions = document.createElement('div');
+        actions.className = 'card-actions';
+
+        const mapBtn = document.createElement('button');
+        mapBtn.className = 'map-link-btn';
+        mapBtn.textContent = 'Vedi sulla mappa';
+        mapBtn.addEventListener('click', () => {
           switchTab('map');
           setTimeout(() => {
             map.invalidateSize();
             map.flyTo([place.lat, place.lng], 16, { duration: 0.7 });
-            openSheet(place);
+            openGroupSheet(coordKey(place), place.id);
           }, 120);
         });
 
-        info.appendChild(btn);
+        const delBtn = document.createElement('button');
+        delBtn.className = 'delete-btn';
+        delBtn.style.marginTop = '0';
+        delBtn.textContent = 'Elimina';
+        delBtn.addEventListener('click', () => deletePlace(place.id));
+
+        actions.appendChild(mapBtn);
+        actions.appendChild(delBtn);
+        info.appendChild(actions);
         card.appendChild(thumb);
         card.appendChild(info);
         container.appendChild(card);
@@ -538,17 +592,11 @@
     }
 
     function switchTab(tab) {
-      document.querySelectorAll('.nav-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.tab === tab);
-      });
+      document.querySelectorAll('.nav-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
       document.getElementById('map-view').classList.toggle('active', tab === 'map');
       document.getElementById('list-view').classList.toggle('active', tab === 'list');
-      if (tab === 'map') {
-        setTimeout(() => map.invalidateSize(), 60);
-      } else {
-        closeSheet();
-        renderList();
-      }
+      if (tab === 'map') setTimeout(() => map.invalidateSize(), 60);
+      else { closeSheet(); renderList(); }
     }
 
     function compressImage(file, maxWidth = 1080, quality = 0.76) {
@@ -561,8 +609,7 @@
             const canvas = document.createElement('canvas');
             canvas.width = Math.round(img.width * scale);
             canvas.height = Math.round(img.height * scale);
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
             resolve(canvas.toDataURL('image/jpeg', quality));
           };
           img.src = reader.result;
@@ -571,14 +618,17 @@
       });
     }
 
-    document.querySelectorAll('.nav-btn').forEach((btn) => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    document.querySelectorAll('.nav-btn').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+    document.getElementById('close-sheet').addEventListener('click', closeSheet);
+    document.getElementById('delete-sheet-place').addEventListener('click', () => {
+      if (activePlaceId) deletePlace(activePlaceId);
     });
 
-    document.getElementById('close-sheet').addEventListener('click', closeSheet);
-
     const modal = document.getElementById('modal-backdrop');
-    const openModal = () => modal.classList.add('open');
+    const openModal = () => {
+      document.getElementById('place-date').value = new Date().toISOString().slice(0, 10);
+      modal.classList.add('open');
+    };
     const closeModal = () => modal.classList.remove('open');
 
     document.getElementById('open-add-map').addEventListener('click', openModal);
@@ -589,6 +639,7 @@
       e.preventDefault();
       const title = document.getElementById('place-title').value.trim();
       const address = document.getElementById('place-addr').value.trim();
+      const date = document.getElementById('place-date').value || new Date().toISOString().slice(0, 10);
       const note = document.getElementById('place-note').value.trim();
       const coordsRaw = document.getElementById('place-coords').value.split(',').map((s) => parseFloat(s.trim()));
       const lat = Number.isFinite(coordsRaw[0]) ? coordsRaw[0] : 41.8902;
@@ -597,16 +648,7 @@
       const files = Array.from(document.getElementById('place-photos').files || []);
       const photos = await Promise.all(files.slice(0, 5).map((f) => compressImage(f)));
 
-      const newPlace = {
-        id: 'place-' + Date.now(),
-        title,
-        address,
-        lat,
-        lng,
-        note,
-        photos
-      };
-
+      const newPlace = { id: 'place-' + Date.now(), title, address, date, lat, lng, note, photos };
       places.unshift(newPlace);
       savePlaces(places);
       renderMarkers();
@@ -616,13 +658,11 @@
       closeModal();
       switchTab('map');
       map.flyTo([lat, lng], 16, { duration: 0.7 });
-      openSheet(newPlace);
+      openGroupSheet(coordKey(newPlace), newPlace.id);
     });
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      });
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
     }
 
     renderMarkers();
