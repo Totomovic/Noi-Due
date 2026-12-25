@@ -91,6 +91,8 @@
       cursor: pointer;
     }
 
+    .btn-accent:disabled { opacity: 0.65; cursor: wait; }
+
     .heart-pin {
       position: relative;
       width: 38px;
@@ -361,10 +363,9 @@
   <div id="modal-backdrop" class="modal-backdrop">
     <form id="add-form" class="modal">
       <h3 style="margin:0;">Nuovo ricordo</h3>
-      <input type="text" id="place-title" placeholder="Nome del posto" required>
-      <input type="text" id="place-addr" placeholder="Zona o indirizzo" required>
+      <input type="text" id="place-title" placeholder="Nome del posto (es. Cena di anniversario)" required>
+      <input type="text" id="place-addr" placeholder="Via, civico, CAP, città (es. Via del Corso 18, 00186 Roma)" required>
       <input type="date" id="place-date">
-      <input type="text" id="place-coords" placeholder="Coordinate lat, lon (es. 41.8902, 12.4922)" value="41.8902, 12.4922">
       <textarea id="place-note" rows="3" placeholder="La vostra dedica..."></textarea>
       <input type="file" id="place-photos" accept="image/*" multiple>
       <div class="modal-actions">
@@ -379,10 +380,10 @@
     const SEED_KEY = 'noi_due_seeded_v1';
 
     const DEFAULT_PLACES = [
-      { id: 'ponte-sisto', title: 'Trastevere — Ponte Sisto', address: 'Ponte Sisto, Roma', date: '2026-06-15', lat: 41.8924, lng: 12.4716, note: 'Passeggiata al tramonto guardando il Tevere.', photos: [] },
-      { id: 'pincio', title: 'Terrazza del Pincio', address: 'Viale Gabriele D’Annunzio, Roma', date: '2026-07-20', lat: 41.9114, lng: 12.4766, note: 'La vista su Piazza del Popolo che non stanca mai.', photos: [] },
-      { id: 'gianicolo', title: 'Belvedere del Gianicolo', address: 'Passeggiata del Gianicolo, Roma', date: '2026-09-05', lat: 41.8916, lng: 12.4612, note: 'Una delle sere più belle dell’anno.', photos: [] },
-      { id: 'colosseo', title: 'Colosseo & Colle Oppio', address: 'Piazza del Colosseo, Roma', date: '2026-10-12', lat: 41.8902, lng: 12.4922, note: 'Il punto da cui è iniziato tutto.', photos: [] }
+      { id: 'ponte-sisto', title: 'Trastevere — Ponte Sisto', address: 'Ponte Sisto, 00153 Roma', date: '2026-06-15', lat: 41.8924, lng: 12.4716, note: 'Passeggiata al tramonto guardando il Tevere.', photos: [] },
+      { id: 'pincio', title: 'Terrazza del Pincio', address: 'Viale Gabriele D’Annunzio, 00187 Roma', date: '2026-07-20', lat: 41.9114, lng: 12.4766, note: 'La vista su Piazza del Popolo che non stanca mai.', photos: [] },
+      { id: 'gianicolo', title: 'Belvedere del Gianicolo', address: 'Passeggiata del Gianicolo, 00165 Roma', date: '2026-09-05', lat: 41.8916, lng: 12.4612, note: 'Una delle sere più belle dell’anno.', photos: [] },
+      { id: 'colosseo', title: 'Colosseo & Colle Oppio', address: 'Piazza del Colosseo 1, 00184 Roma', date: '2026-10-12', lat: 41.8902, lng: 12.4922, note: 'Il punto da cui è iniziato tutto.', photos: [] }
     ];
 
     function loadPlaces() {
@@ -618,6 +619,15 @@
       });
     }
 
+    async function geocodeAddress(query) {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=it&q=${encodeURIComponent(query)}`;
+      const res = await fetch(url, { headers: { 'Accept-Language': 'it' } });
+      if (!res.ok) throw new Error('Errore nella ricerca del luogo');
+      const data = await res.json();
+      if (!data.length) return null;
+      return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+    }
+
     document.querySelectorAll('.nav-btn').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
     document.getElementById('close-sheet').addEventListener('click', closeSheet);
     document.getElementById('delete-sheet-place').addEventListener('click', () => {
@@ -641,24 +651,49 @@
       const address = document.getElementById('place-addr').value.trim();
       const date = document.getElementById('place-date').value || new Date().toISOString().slice(0, 10);
       const note = document.getElementById('place-note').value.trim();
-      const coordsRaw = document.getElementById('place-coords').value.split(',').map((s) => parseFloat(s.trim()));
-      const lat = Number.isFinite(coordsRaw[0]) ? coordsRaw[0] : 41.8902;
-      const lng = Number.isFinite(coordsRaw[1]) ? coordsRaw[1] : 12.4922;
+      const submitBtn = e.target.querySelector('button[type="submit"]');
 
-      const files = Array.from(document.getElementById('place-photos').files || []);
-      const photos = await Promise.all(files.slice(0, 5).map((f) => compressImage(f)));
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Cerco...';
 
-      const newPlace = { id: 'place-' + Date.now(), title, address, date, lat, lng, note, photos };
-      places.unshift(newPlace);
-      savePlaces(places);
-      renderMarkers();
-      renderList();
-      e.target.reset();
-      document.getElementById('place-coords').value = '41.8902, 12.4922';
-      closeModal();
-      switchTab('map');
-      map.flyTo([lat, lng], 16, { duration: 0.7 });
-      openGroupSheet(coordKey(newPlace), newPlace.id);
+      try {
+        let coords = await geocodeAddress(address);
+        if (!coords) coords = await geocodeAddress(`${title}, ${address}`);
+
+        if (!coords) {
+          alert('Indirizzo non trovato. Controlla via, civico, CAP e città.');
+          return;
+        }
+
+        const files = Array.from(document.getElementById('place-photos').files || []);
+        const photos = await Promise.all(files.slice(0, 5).map((f) => compressImage(f)));
+
+        const newPlace = {
+          id: 'place-' + Date.now(),
+          title,
+          address,
+          date,
+          lat: coords.lat,
+          lng: coords.lng,
+          note,
+          photos
+        };
+
+        places.unshift(newPlace);
+        savePlaces(places);
+        renderMarkers();
+        renderList();
+        e.target.reset();
+        closeModal();
+        switchTab('map');
+        map.flyTo([coords.lat, coords.lng], 16, { duration: 0.7 });
+        openGroupSheet(coordKey(newPlace), newPlace.id);
+      } catch {
+        alert('Errore di connessione durante la ricerca dell’indirizzo.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Salva';
+      }
     });
 
     if ('serviceWorker' in navigator) {
