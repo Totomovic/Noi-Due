@@ -1,8 +1,9 @@
 {
   "name": "Noi Due",
   "short_name": "Noi Due",
-  "description": "La nostra mappa dei ricordi romantici",
-  "start_url": "./index.html",
+  "description": "La nostra mappa dei ricordi romantici a Roma",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#FF375F",
