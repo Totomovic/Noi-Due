@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Noi Due</title>
+
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Noi Due">
+  <meta name="theme-color" content="#FF375F">
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <style>
+    :root {
+      --accent: #FF375F;
+      --bg: #F2F2F7;
+      --card: rgba(255, 255, 255, 0.92);
+      --text: #1C1C1E;
+      --muted: #6E6E73;
+      --border: rgba(60, 60, 67, 0.14);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-top: env(safe-area-inset-top, 0px);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .view {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      display: none;
+    }
+
+    .view.active { display: block; }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    .leaflet-tile-pane {
+      filter: saturate(0.85) brightness(1.03) contrast(0.97);
+    }
+
+    .top-bar {
+      position: fixed;
+      top: calc(12px + var(--safe-top));
+      left: 14px;
+      right: 14px;
+      z-index: 400;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .pill {
+      pointer-events: auto;
+      background: var(--card);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 10px 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+      font-size: 15px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-accent {
+      pointer-events: auto;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      box-shadow: 0 8px 20px rgba(255, 55, 95, 0.32);
+      cursor: pointer;
+    }
+
+    .heart-pin {
+      width: 38px;
+      height: 38px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      background: linear-gradient(145deg, #FF5C7C, var(--accent));
+      border: 3px solid #fff;
+      box-shadow: 0 6px 16px rgba(255, 55, 95, 0.42);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .heart-pin span {
+      transform: rotate(45deg);
+      color: #fff;
+      font-size: 16px;
+      line-height: 1;
+    }
+
+    .sheet {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: calc(64px + var(--safe-bottom));
+      z-index: 500;
+      background: var(--card);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border-top-left-radius: 24px;
+      border-top-right-radius: 24px;
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.12);
+      padding: 10px 18px 18px;
+      transform: translateY(120%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      max-height: 62vh;
+      overflow-y: auto;
+    }
+
+    .sheet.open { transform: translateY(0); }
+
+    .grabber {
+      width: 38px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(60, 60, 67, 0.25);
+      margin: 0 auto 12px;
+    }
+
+    .carousel {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      border-radius: 16px;
+      margin-bottom: 12px;
+    }
+
+    .carousel img {
+      flex: 0 0 100%;
+      height: 210px;
+      object-fit: cover;
+      border-radius: 16px;
+      scroll-snap-align: start;
+      background: #e5e5ea;
+    }
+
+    .sheet-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .sheet h2 { margin: 0; font-size: 20px; }
+    .meta { color: var(--muted); font-size: 13px; margin-top: 3px; }
+    .note { margin: 10px 0 0; font-size: 15px; line-height: 1.45; }
+
+    .close-btn {
+      border: none;
+      background: rgba(118, 118, 128, 0.16);
+      color: var(--text);
+      border-radius: 999px;
+      width: 32px;
+      height: 32px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    #list-view {
+      overflow-y: auto;
+      padding: calc(16px + var(--safe-top)) 16px calc(92px + var(--safe-bottom));
+    }
+
+    .list-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .list-top h1 { margin: 0; font-size: 26px; }
+
+    .place-card {
+      background: #fff;
+      border-radius: 18px;
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .place-thumb {
+      width: 74px;
+      height: 74px;
+      border-radius: 14px;
+      object-fit: cover;
+      background: #e5e5ea;
+      flex-shrink: 0;
+    }
+
+    .place-info { flex: 1; min-width: 0; }
+    .place-title { font-weight: 700; font-size: 16px; }
+    .place-addr { color: var(--muted); font-size: 13px; margin-top: 2px; }
+
+    .map-link-btn {
+      margin-top: 8px;
+      border: none;
+      background: rgba(255, 55, 95, 0.12);
+      color: var(--accent);
+      font-weight: 600;
+      font-size: 13px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .navbar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: calc(64px + var(--safe-bottom));
+      padding-bottom: var(--safe-bottom);
+      background: var(--card);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      z-index: 600;
+    }
+
+    .nav-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+    }
+
+    .nav-btn.active { color: var(--accent); }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      z-index: 800;
+      display: none;
+      align-items: flex-end;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      background: #fff;
+      border-top-left-radius: 24px;
+      border-top-right-radius: 24px;
+      padding: 20px 18px calc(24px + var(--safe-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .modal input, .modal textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 15px;
+      font-family: inherit;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <section id="map-view" class="view active">
+      <div class="top-bar">
+        <div class="pill">♥ Noi Due</div>
+        <button class="btn-accent" id="open-add-map">+ Posto</button>
+      </div>
+      <div id="map"></div>
+    </section>
+
+    <section id="list-view" class="view">
+      <div class="list-top">
+        <h1>I nostri posti</h1>
+        <button class="btn-accent" id="open-add-list">+ Aggiungi</button>
+      </div>
+      <div id="places-list"></div>
+    </section>
+
+    <aside id="sheet" class="sheet" aria-live="polite">
+      <div class="grabber"></div>
+      <div id="sheet-carousel" class="carousel"></div>
+      <div class="sheet-header">
+        <div>
+          <h2 id="sheet-title"></h2>
+          <div id="sheet-meta" class="meta"></div>
+        </div>
+        <button class="close-btn" id="close-sheet" aria-label="Chiudi">✕</button>
+      </div>
+      <p id="sheet-note" class="note"></p>
+    </aside>
+
+    <nav class="navbar">
+      <button class="nav-btn active" data-tab="map">
+        <span>🗺️</span>
+        <span>Mappa</span>
+      </button>
+      <button class="nav-btn" data-tab="list">
+        <span>📍</span>
+        <span>Posti</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="modal-backdrop" class="modal-backdrop">
+    <form id="add-form" class="modal">
+      <h3 style="margin:0;">Nuovo ricordo</h3>
+      <input type="text" id="place-title" placeholder="Nome del posto" required>
+      <input type="text" id="place-addr" placeholder="Zona o indirizzo" required>
+      <input type="text" id="place-coords" placeholder="Coordinate lat, lon (es. 41.8902, 12.4922)" value="41.8902, 12.4922">
+      <textarea id="place-note" rows="3" placeholder="La vostra dedica..."></textarea>
+      <input type="file" id="place-photos" accept="image/*" multiple>
+      <div class="modal-actions">
+        <button type="button" class="close-btn" style="width:auto;padding:0 16px;" id="cancel-add">Annulla</button>
+        <button type="submit" class="btn-accent">Salva</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'noi_due_places_v1';
+
+    const DEFAULT_PLACES = [
+      {
+        id: 'ponte-sisto',
+        title: 'Trastevere — Ponte Sisto',
+        address: 'Ponte Sisto, Roma',
+        lat: 41.8924,
+        lng: 12.4716,
+        note: 'Passeggiata al tramonto guardando il Tevere.',
+        photos: []
+      },
+      {
+        id: 'pincio',
+        title: 'Terrazza del Pincio',
+        address: 'Viale Gabriele D’Annunzio, Roma',
+        lat: 41.9114,
+        lng: 12.4766,
+        note: 'La vista su Piazza del Popolo che non stanca mai.',
+        photos: []
+      },
+      {
+        id: 'gianicolo',
+        title: 'Belvedere del Gianicolo',
+        address: 'Passeggiata del Gianicolo, Roma',
+        lat: 41.8916,
+        lng: 12.4612,
+        note: 'Una delle sere più belle dell’anno.',
+        photos: []
+      },
+      {
+        id: 'colosseo',
+        title: 'Colosseo & Colle Oppio',
+        address: 'Piazza del Colosseo, Roma',
+        lat: 41.8902,
+        lng: 12.4922,
+        note: 'Il punto da cui è iniziato tutto.',
+        photos: []
+      }
+    ];
+
+    function loadPlaces() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return DEFAULT_PLACES;
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) && parsed.length ? parsed : DEFAULT_PLACES;
+      } catch {
+        return DEFAULT_PLACES;
+      }
+    }
+
+    function savePlaces(places) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(places));
+    }
+
+    let places = loadPlaces();
+
+    const map = L.map('map', { zoomControl: false }).setView([41.8902, 12.4922], 13);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    const markersLayer = L.layerGroup().addTo(map);
+
+    function createHeartIcon() {
+      return L.divIcon({
+        className: '',
+        html: '<div class="heart-pin"><span>♥</span></div>',
+        iconSize: [38, 38],
+        iconAnchor: [19, 38]
+      });
+    }
+
+    function openSheet(place) {
+      const carousel = document.getElementById('sheet-carousel');
+      carousel.innerHTML = '';
+      if (place.photos && place.photos.length) {
+        place.photos.forEach((src) => {
+          const img = document.createElement('img');
+          img.src = src;
+          img.alt = place.title;
+          carousel.appendChild(img);
+        });
+        carousel.style.display = 'flex';
+      } else {
+        carousel.style.display = 'none';
+      }
+
+      document.getElementById('sheet-title').textContent = place.title;
+      document.getElementById('sheet-meta').textContent = place.address;
+      document.getElementById('sheet-note').textContent = place.note || '';
+      document.getElementById('sheet').classList.add('open');
+    }
+
+    function closeSheet() {
+      document.getElementById('sheet').classList.remove('open');
+    }
+
+    function renderMarkers() {
+      markersLayer.clearLayers();
+      places.forEach((place) => {
+        const marker = L.marker([place.lat, place.lng], { icon: createHeartIcon() });
+        marker.on('click', () => {
+          map.flyTo([place.lat, place.lng], Math.max(map.getZoom(), 15), { duration: 0.6 });
+          openSheet(place);
+        });
+        marker.addTo(markersLayer);
+      });
+    }
+
+    function renderList() {
+      const container = document.getElementById('places-list');
+      container.innerHTML = '';
+
+      places.forEach((place) => {
+        const card = document.createElement('article');
+        card.className = 'place-card';
+
+        const thumb = document.createElement('img');
+        thumb.className = 'place-thumb';
+        thumb.alt = place.title;
+        if (place.photos && place.photos[0]) {
+          thumb.src = place.photos[0];
+        } else {
+          thumb.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#FFE5EA"/><text x="50%" y="56%" dominant-baseline="middle" text-anchor="middle" font-size="44" fill="#FF375F">♥</text></svg>'
+          );
+        }
+
+        const info = document.createElement('div');
+        info.className = 'place-info';
+        info.innerHTML = `
+          <div class="place-title">${place.title}</div>
+          <div class="place-addr">${place.address}</div>
+        `;
+
+        const btn = document.createElement('button');
+        btn.className = 'map-link-btn';
+        btn.textContent = 'Vedi sulla mappa';
+        btn.addEventListener('click', () => {
+          switchTab('map');
+          setTimeout(() => {
+            map.invalidateSize();
+            map.flyTo([place.lat, place.lng], 16, { duration: 0.7 });
+            openSheet(place);
+          }, 120);
+        });
+
+        info.appendChild(btn);
+        card.appendChild(thumb);
+        card.appendChild(info);
+        container.appendChild(card);
+      });
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      document.getElementById('map-view').classList.toggle('active', tab === 'map');
+      document.getElementById('list-view').classList.toggle('active', tab === 'list');
+      if (tab === 'map') {
+        setTimeout(() => map.invalidateSize(), 60);
+      } else {
+        closeSheet();
+        renderList();
+      }
+    }
+
+    function compressImage(file, maxWidth = 1080, quality = 0.76) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxWidth / img.width);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById('close-sheet').addEventListener('click', closeSheet);
+
+    const modal = document.getElementById('modal-backdrop');
+    const openModal = () => modal.classList.add('open');
+    const closeModal = () => modal.classList.remove('open');
+
+    document.getElementById('open-add-map').addEventListener('click', openModal);
+    document.getElementById('open-add-list').addEventListener('click', openModal);
+    document.getElementById('cancel-add').addEventListener('click', closeModal);
+
+    document.getElementById('add-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title = document.getElementById('place-title').value.trim();
+      const address = document.getElementById('place-addr').value.trim();
+      const note = document.getElementById('place-note').value.trim();
+      const coordsRaw = document.getElementById('place-coords').value.split(',').map((s) => parseFloat(s.trim()));
+      const lat = Number.isFinite(coordsRaw[0]) ? coordsRaw[0] : 41.8902;
+      const lng = Number.isFinite(coordsRaw[1]) ? coordsRaw[1] : 12.4922;
+
+      const files = Array.from(document.getElementById('place-photos').files || []);
+      const photos = await Promise.all(files.slice(0, 5).map((f) => compressImage(f)));
+
+      const newPlace = {
+        id: 'place-' + Date.now(),
+        title,
+        address,
+        lat,
+        lng,
+        note,
+        photos
+      };
+
+      places.unshift(newPlace);
+      savePlaces(places);
+      renderMarkers();
+      renderList();
+      e.target.reset();
+      document.getElementById('place-coords').value = '41.8902, 12.4922';
+      closeModal();
+      switchTab('map');
+      map.flyTo([lat, lng], 16, { duration: 0.7 });
+      openSheet(newPlace);
+    });
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    renderMarkers();
+    renderList();
+    window.addEventListener('load', () => setTimeout(() => map.invalidateSize(), 150));
+  </script>
+</body>
+</html>
