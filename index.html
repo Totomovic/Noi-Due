@@ -386,6 +386,10 @@
       { id: 'colosseo', title: 'Colosseo & Colle Oppio', address: 'Piazza del Colosseo 1, 00184 Roma', date: '2026-10-12', lat: 41.8902, lng: 12.4922, note: 'Il punto da cui è iniziato tutto.', photos: [] }
     ];
 
+    function hasValidCoords(place) {
+      return Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng));
+    }
+
     function loadPlaces() {
       try {
         const seeded = localStorage.getItem(SEED_KEY);
@@ -406,7 +410,13 @@
     }
 
     function savePlaces(list) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        return true;
+      } catch {
+        alert('Spazio locale pieno: elimina qualche foto o ricordo per salvare.');
+        return false;
+      }
     }
 
     let places = loadPlaces();
@@ -427,7 +437,7 @@
 
     function groupPlacesByCoord(list) {
       const groups = new Map();
-      list.forEach((place) => {
+      list.filter(hasValidCoords).forEach((place) => {
         const key = coordKey(place);
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(place);
@@ -507,13 +517,13 @@
       if (!target) return;
       if (!confirm(`Eliminare "${target.title}"${target.date ? ' (' + target.date + ')' : ''}?`)) return;
 
-      const key = coordKey(target);
+      const key = hasValidCoords(target) ? coordKey(target) : null;
       places = places.filter((p) => p.id !== id);
       savePlaces(places);
       renderMarkers();
       renderList();
 
-      if (activeGroupKey === key) {
+      if (key && activeGroupKey === key) {
         const remaining = groupPlacesByCoord(places).get(key);
         if (remaining && remaining.length) openGroupSheet(key);
         else closeSheet();
@@ -526,13 +536,18 @@
 
       groups.forEach((group, key) => {
         const first = group[0];
-        const marker = L.marker([first.lat, first.lng], { icon: createHeartIcon(group.length) });
+        const marker = L.marker([Number(first.lat), Number(first.lng)], { icon: createHeartIcon(group.length) });
         marker.on('click', () => {
-          map.flyTo([first.lat, first.lng], Math.max(map.getZoom(), 15), { duration: 0.6 });
+          map.flyTo([Number(first.lat), Number(first.lng)], Math.max(map.getZoom(), 15), { duration: 0.6 });
           openGroupSheet(key);
         });
         marker.addTo(markersLayer);
       });
+    }
+
+    function refreshMap() {
+      map.invalidateSize();
+      renderMarkers();
     }
 
     function renderList() {
@@ -569,10 +584,11 @@
         mapBtn.className = 'map-link-btn';
         mapBtn.textContent = 'Vedi sulla mappa';
         mapBtn.addEventListener('click', () => {
+          if (!hasValidCoords(place)) return;
           switchTab('map');
           setTimeout(() => {
-            map.invalidateSize();
-            map.flyTo([place.lat, place.lng], 16, { duration: 0.7 });
+            refreshMap();
+            map.flyTo([Number(place.lat), Number(place.lng)], 16, { duration: 0.7 });
             openGroupSheet(coordKey(place), place.id);
           }, 120);
         });
@@ -596,7 +612,7 @@
       document.querySelectorAll('.nav-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
       document.getElementById('map-view').classList.toggle('active', tab === 'map');
       document.getElementById('list-view').classList.toggle('active', tab === 'list');
-      if (tab === 'map') setTimeout(() => map.invalidateSize(), 60);
+      if (tab === 'map') setTimeout(refreshMap, 80);
       else { closeSheet(); renderList(); }
     }
 
@@ -620,12 +636,24 @@
     }
 
     async function geocodeAddress(query) {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=it&q=${encodeURIComponent(query)}`;
-      const res = await fetch(url, { headers: { 'Accept-Language': 'it' } });
-      if (!res.ok) throw new Error('Errore nella ricerca del luogo');
-      const data = await res.json();
-      if (!data.length) return null;
-      return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
+        const res = await fetch(url, {
+          signal: controller.signal,
+          headers: { 'Accept': 'application/json' }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!Array.isArray(data) || !data.length) return null;
+        const lat = parseFloat(data[0].lat);
+        const lng = parseFloat(data[0].lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        return { lat, lng };
+      } finally {
+        clearTimeout(timer);
+      }
     }
 
     document.querySelectorAll('.nav-btn').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
@@ -680,7 +708,11 @@
         };
 
         places.unshift(newPlace);
-        savePlaces(places);
+        if (!savePlaces(places)) {
+          places.shift();
+          return;
+        }
+
         renderMarkers();
         renderList();
         e.target.reset();
@@ -688,8 +720,11 @@
         switchTab('map');
         map.flyTo([coords.lat, coords.lng], 16, { duration: 0.7 });
         openGroupSheet(coordKey(newPlace), newPlace.id);
-      } catch {
-        alert('Errore di connessione durante la ricerca dell’indirizzo.');
+      } catch (err) {
+        const msg = err && err.name === 'AbortError'
+          ? 'La ricerca dell’indirizzo ha impiegato troppo tempo. Riprova tra poco.'
+          : `Ricerca indirizzo non riuscita (${err && err.message ? err.message : 'rete'}).`;
+        alert(msg);
       } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = 'Salva';
@@ -700,9 +735,16 @@
       window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
     }
 
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && document.getElementById('map-view').classList.contains('active')) {
+        setTimeout(refreshMap, 150);
+      }
+    });
+    window.addEventListener('pageshow', () => setTimeout(refreshMap, 150));
+
     renderMarkers();
     renderList();
-    window.addEventListener('load', () => setTimeout(() => map.invalidateSize(), 150));
+    window.addEventListener('load', () => setTimeout(refreshMap, 150));
   </script>
 </body>
 </html>
