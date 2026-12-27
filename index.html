@@ -184,7 +184,7 @@
 
     .carousel img {
       flex: 0 0 100%;
-      height: 210px;
+      height: 220px;
       object-fit: cover;
       border-radius: 16px;
       scroll-snap-align: start;
@@ -325,7 +325,7 @@
   <div class="app">
     <section id="map-view" class="view active">
       <div class="top-bar">
-        <div class="pill">♥ Noi Due</div>
+        <div class="pill" id="status-pill">♥ Noi Due</div>
         <button class="btn-accent" id="open-add-map">+ Posto</button>
       </div>
       <div id="map"></div>
@@ -363,7 +363,7 @@
   <div id="modal-backdrop" class="modal-backdrop">
     <form id="add-form" class="modal">
       <h3 style="margin:0;">Nuovo ricordo</h3>
-      <input type="text" id="place-title" placeholder="Nome del posto (es. Cena di anniversario)" required>
+      <input type="text" id="place-title" placeholder="Nome del posto (es. Cena al tramonto)" required>
       <input type="text" id="place-addr" placeholder="Via, civico, CAP, città (es. Via del Corso 18, 00186 Roma)" required>
       <input type="date" id="place-date">
       <textarea id="place-note" rows="3" placeholder="La vostra dedica..."></textarea>
@@ -376,50 +376,11 @@
   </div>
 
   <script>
-    const STORAGE_KEY = 'noi_due_places_v1';
-    const SEED_KEY = 'noi_due_seeded_v1';
+    const SUPABASE_URL = 'https://gibdgjahmutkceqapzfj.supabase.co';
+    const SUPABASE_ANON_KEY = 'TUA_ANON_KEY';
+    const BUCKET = 'memories';
 
-    const DEFAULT_PLACES = [
-      { id: 'ponte-sisto', title: 'Trastevere — Ponte Sisto', address: 'Ponte Sisto, 00153 Roma', date: '2026-06-15', lat: 41.8924, lng: 12.4716, note: 'Passeggiata al tramonto guardando il Tevere.', photos: [] },
-      { id: 'pincio', title: 'Terrazza del Pincio', address: 'Viale Gabriele D’Annunzio, 00187 Roma', date: '2026-07-20', lat: 41.9114, lng: 12.4766, note: 'La vista su Piazza del Popolo che non stanca mai.', photos: [] },
-      { id: 'gianicolo', title: 'Belvedere del Gianicolo', address: 'Passeggiata del Gianicolo, 00165 Roma', date: '2026-09-05', lat: 41.8916, lng: 12.4612, note: 'Una delle sere più belle dell’anno.', photos: [] },
-      { id: 'colosseo', title: 'Colosseo & Colle Oppio', address: 'Piazza del Colosseo 1, 00184 Roma', date: '2026-10-12', lat: 41.8902, lng: 12.4922, note: 'Il punto da cui è iniziato tutto.', photos: [] }
-    ];
-
-    function hasValidCoords(place) {
-      return Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng));
-    }
-
-    function loadPlaces() {
-      try {
-        const seeded = localStorage.getItem(SEED_KEY);
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) return parsed;
-        }
-        if (!seeded) {
-          localStorage.setItem(SEED_KEY, '1');
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_PLACES));
-          return [...DEFAULT_PLACES];
-        }
-        return [];
-      } catch {
-        return [...DEFAULT_PLACES];
-      }
-    }
-
-    function savePlaces(list) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-        return true;
-      } catch {
-        alert('Spazio locale pieno: elimina qualche foto o ricordo per salvare.');
-        return false;
-      }
-    }
-
-    let places = loadPlaces();
+    let places = [];
     let activePlaceId = null;
     let activeGroupKey = null;
 
@@ -428,8 +389,19 @@
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap'
     }).addTo(map);
-
     const markersLayer = L.layerGroup().addTo(map);
+
+    function headers(extra = {}) {
+      return {
+        'apikey': SUPABASE_ANON_KEY,
+        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+        ...extra
+      };
+    }
+
+    function hasValidCoords(place) {
+      return Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng));
+    }
 
     function coordKey(place) {
       return `${Number(place.lat).toFixed(4)},${Number(place.lng).toFixed(4)}`;
@@ -455,6 +427,91 @@
       });
     }
 
+    function setStatus(text) {
+      document.getElementById('status-pill').textContent = text;
+    }
+
+    async function fetchPlacesFromSupabase() {
+      if (SUPABASE_ANON_KEY === 'TUA_ANON_KEY') {
+        setStatus('♥ Configura Supabase');
+        return;
+      }
+      setStatus('♥ Sincronizzo...');
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/memories?select=*&order=memory_date.desc,created_at.desc`, {
+          headers: headers()
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rows = await res.json();
+        places = rows.map((r) => ({
+          id: r.id,
+          title: r.title,
+          address: r.address,
+          date: r.memory_date,
+          lat: r.lat,
+          lng: r.lng,
+          note: r.note || '',
+          photos: Array.isArray(r.photos) ? r.photos : []
+        }));
+        setStatus(`♥ Noi Due · ${places.length}`);
+        renderMarkers();
+        renderList();
+      } catch (err) {
+        setStatus('♥ Offline / Errore');
+        console.error(err);
+      }
+    }
+
+    async function compressToBlob(file, maxWidth = 1280, quality = 0.78) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = reject;
+          img.onload = () => {
+            const scale = Math.min(1, maxWidth / img.width);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Compressione fallita')), 'image/jpeg', quality);
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function uploadPhoto(file, memoryId, index) {
+      const blob = await compressToBlob(file);
+      const path = `${memoryId}/${Date.now()}-${index}.jpg`;
+      const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, {
+        method: 'POST',
+        headers: headers({ 'Content-Type': 'image/jpeg', 'x-upsert': 'true' }),
+        body: blob
+      });
+      if (!res.ok) throw new Error(`Upload foto HTTP ${res.status}`);
+      return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
+    }
+
+    async function insertMemory(record) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/memories`, {
+        method: 'POST',
+        headers: headers({ 'Content-Type': 'application/json', 'Prefer': 'return=representation' }),
+        body: JSON.stringify(record)
+      });
+      if (!res.ok) throw new Error(`Salvataggio HTTP ${res.status}`);
+    }
+
+    async function deleteMemoryRemote(id) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/memories?id=eq.${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: headers()
+      });
+      if (!res.ok) throw new Error(`Eliminazione HTTP ${res.status}`);
+    }
+
     function renderSingleMemory(place) {
       activePlaceId = place.id;
       const carousel = document.getElementById('sheet-carousel');
@@ -478,8 +535,7 @@
     }
 
     function openGroupSheet(key, selectedId = null) {
-      const groups = groupPlacesByCoord(places);
-      const group = groups.get(key);
+      const group = groupPlacesByCoord(places).get(key);
       if (!group || !group.length) return closeSheet();
 
       activeGroupKey = key;
@@ -512,29 +568,31 @@
       document.getElementById('sheet').classList.remove('open');
     }
 
-    function deletePlace(id) {
+    async function deletePlace(id) {
       const target = places.find((p) => p.id === id);
       if (!target) return;
       if (!confirm(`Eliminare "${target.title}"${target.date ? ' (' + target.date + ')' : ''}?`)) return;
 
-      const key = hasValidCoords(target) ? coordKey(target) : null;
-      places = places.filter((p) => p.id !== id);
-      savePlaces(places);
-      renderMarkers();
-      renderList();
-
-      if (key && activeGroupKey === key) {
-        const remaining = groupPlacesByCoord(places).get(key);
-        if (remaining && remaining.length) openGroupSheet(key);
-        else closeSheet();
+      try {
+        await deleteMemoryRemote(id);
+        const key = hasValidCoords(target) ? coordKey(target) : null;
+        places = places.filter((p) => p.id !== id);
+        setStatus(`♥ Noi Due · ${places.length}`);
+        renderMarkers();
+        renderList();
+        if (key && activeGroupKey === key) {
+          const remaining = groupPlacesByCoord(places).get(key);
+          if (remaining && remaining.length) openGroupSheet(key);
+          else closeSheet();
+        }
+      } catch (err) {
+        alert(`Errore durante l'eliminazione (${err.message}).`);
       }
     }
 
     function renderMarkers() {
       markersLayer.clearLayers();
-      const groups = groupPlacesByCoord(places);
-
-      groups.forEach((group, key) => {
+      groupPlacesByCoord(places).forEach((group, key) => {
         const first = group[0];
         const marker = L.marker([Number(first.lat), Number(first.lng)], { icon: createHeartIcon(group.length) });
         marker.on('click', () => {
@@ -616,34 +674,12 @@
       else { closeSheet(); renderList(); }
     }
 
-    function compressImage(file, maxWidth = 1080, quality = 0.76) {
-      return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const img = new Image();
-          img.onload = () => {
-            const scale = Math.min(1, maxWidth / img.width);
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.round(img.width * scale);
-            canvas.height = Math.round(img.height * scale);
-            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-            resolve(canvas.toDataURL('image/jpeg', quality));
-          };
-          img.src = reader.result;
-        };
-        reader.readAsDataURL(file);
-      });
-    }
-
     async function geocodeAddress(query) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 8000);
       try {
         const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
-        const res = await fetch(url, {
-          signal: controller.signal,
-          headers: { 'Accept': 'application/json' }
-        });
+        const res = await fetch(url, { signal: controller.signal, headers: { 'Accept': 'application/json' } });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (!Array.isArray(data) || !data.length) return null;
@@ -675,6 +711,11 @@
 
     document.getElementById('add-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (SUPABASE_ANON_KEY === 'TUA_ANON_KEY') {
+        alert('Inserisci prima SUPABASE_ANON_KEY in index.html.');
+        return;
+      }
+
       const title = document.getElementById('place-title').value.trim();
       const address = document.getElementById('place-addr').value.trim();
       const date = document.getElementById('place-date').value || new Date().toISOString().slice(0, 10);
@@ -682,48 +723,49 @@
       const submitBtn = e.target.querySelector('button[type="submit"]');
 
       submitBtn.disabled = true;
-      submitBtn.textContent = 'Cerco...';
+      submitBtn.textContent = 'Salvo...';
 
       try {
         let coords = await geocodeAddress(address);
         if (!coords) coords = await geocodeAddress(`${title}, ${address}`);
-
         if (!coords) {
           alert('Indirizzo non trovato. Controlla via, civico, CAP e città.');
           return;
         }
 
+        const id = 'place-' + Date.now();
         const files = Array.from(document.getElementById('place-photos').files || []);
-        const photos = await Promise.all(files.slice(0, 5).map((f) => compressImage(f)));
+        const photos = [];
+        for (let i = 0; i < files.length; i++) {
+          photos.push(await uploadPhoto(files[i], id, i));
+        }
 
-        const newPlace = {
-          id: 'place-' + Date.now(),
+        const dbRecord = {
+          id,
           title,
           address,
-          date,
+          memory_date: date,
           lat: coords.lat,
           lng: coords.lng,
           note,
           photos
         };
 
-        places.unshift(newPlace);
-        if (!savePlaces(places)) {
-          places.shift();
-          return;
-        }
-
+        await insertMemory(dbRecord);
+        const uiPlace = { id, title, address, date, lat: coords.lat, lng: coords.lng, note, photos };
+        places.unshift(uiPlace);
+        setStatus(`♥ Noi Due · ${places.length}`);
         renderMarkers();
         renderList();
         e.target.reset();
         closeModal();
         switchTab('map');
         map.flyTo([coords.lat, coords.lng], 16, { duration: 0.7 });
-        openGroupSheet(coordKey(newPlace), newPlace.id);
+        openGroupSheet(coordKey(uiPlace), uiPlace.id);
       } catch (err) {
         const msg = err && err.name === 'AbortError'
-          ? 'La ricerca dell’indirizzo ha impiegato troppo tempo. Riprova tra poco.'
-          : `Ricerca indirizzo non riuscita (${err && err.message ? err.message : 'rete'}).`;
+          ? 'La ricerca dell’indirizzo ha impiegato troppo tempo.'
+          : `Errore: ${err && err.message ? err.message : 'connessione'}`;
         alert(msg);
       } finally {
         submitBtn.disabled = false;
@@ -742,9 +784,10 @@
     });
     window.addEventListener('pageshow', () => setTimeout(refreshMap, 150));
 
-    renderMarkers();
-    renderList();
-    window.addEventListener('load', () => setTimeout(refreshMap, 150));
+    window.addEventListener('load', () => {
+      setTimeout(refreshMap, 150);
+      fetchPlacesFromSupabase();
+    });
   </script>
 </body>
 </html>
