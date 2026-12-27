@@ -1,4 +1,4 @@
-const CACHE_NAME = 'noi-due-v4';
+const CACHE_NAME = 'noi-due-supabase-v2';
 const ASSETS = [
   './',
   './index.html',
