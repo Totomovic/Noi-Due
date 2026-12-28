@@ -392,11 +392,14 @@
     const markersLayer = L.layerGroup().addTo(map);
 
     function headers(extra = {}) {
-      return {
+      const h = {
         'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
         ...extra
       };
+      if (!SUPABASE_ANON_KEY.startsWith('sb_publishable_')) {
+        h['Authorization'] = `Bearer ${SUPABASE_ANON_KEY}`;
+      }
+      return h;
     }
 
     function hasValidCoords(place) {
@@ -432,7 +435,7 @@
     }
 
     async function fetchPlacesFromSupabase() {
-      if (SUPABASE_ANON_KEY === 'TUA_ANON_KEY') {
+      if (!SUPABASE_ANON_KEY || SUPABASE_ANON_KEY === 'TUA_ANON_KEY') {
         setStatus('♥ Configura Supabase');
         return;
       }
@@ -457,7 +460,7 @@
         renderMarkers();
         renderList();
       } catch (err) {
-        setStatus('♥ Offline / Errore');
+        setStatus(`♥ Errore: ${err.message || 'rete'}`);
         console.error(err);
       }
     }
@@ -488,306 +491,4 @@
       const path = `${memoryId}/${Date.now()}-${index}.jpg`;
       const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, {
         method: 'POST',
-        headers: headers({ 'Content-Type': 'image/jpeg', 'x-upsert': 'true' }),
-        body: blob
-      });
-      if (!res.ok) throw new Error(`Upload foto HTTP ${res.status}`);
-      return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
-    }
-
-    async function insertMemory(record) {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/memories`, {
-        method: 'POST',
-        headers: headers({ 'Content-Type': 'application/json', 'Prefer': 'return=representation' }),
-        body: JSON.stringify(record)
-      });
-      if (!res.ok) throw new Error(`Salvataggio HTTP ${res.status}`);
-    }
-
-    async function deleteMemoryRemote(id) {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/memories?id=eq.${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers: headers()
-      });
-      if (!res.ok) throw new Error(`Eliminazione HTTP ${res.status}`);
-    }
-
-    function renderSingleMemory(place) {
-      activePlaceId = place.id;
-      const carousel = document.getElementById('sheet-carousel');
-      carousel.innerHTML = '';
-
-      if (place.photos && place.photos.length) {
-        place.photos.forEach((src) => {
-          const img = document.createElement('img');
-          img.src = src;
-          img.alt = place.title;
-          carousel.appendChild(img);
-        });
-        carousel.style.display = 'flex';
-      } else {
-        carousel.style.display = 'none';
-      }
-
-      document.getElementById('sheet-title').textContent = place.title;
-      document.getElementById('sheet-meta').textContent = place.date ? `${place.address} · ${place.date}` : place.address;
-      document.getElementById('sheet-note').textContent = place.note || '';
-    }
-
-    function openGroupSheet(key, selectedId = null) {
-      const group = groupPlacesByCoord(places).get(key);
-      if (!group || !group.length) return closeSheet();
-
-      activeGroupKey = key;
-      const sorted = [...group].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-      const current = sorted.find((p) => p.id === selectedId) || sorted[0];
-      const datesEl = document.getElementById('sheet-dates');
-      datesEl.innerHTML = '';
-
-      if (sorted.length > 1) {
-        datesEl.style.display = 'flex';
-        sorted.forEach((item) => {
-          const chip = document.createElement('button');
-          chip.type = 'button';
-          chip.className = 'date-chip' + (item.id === current.id ? ' active' : '');
-          chip.textContent = item.date || 'Senza data';
-          chip.addEventListener('click', () => openGroupSheet(key, item.id));
-          datesEl.appendChild(chip);
-        });
-      } else {
-        datesEl.style.display = 'none';
-      }
-
-      renderSingleMemory(current);
-      document.getElementById('sheet').classList.add('open');
-    }
-
-    function closeSheet() {
-      activePlaceId = null;
-      activeGroupKey = null;
-      document.getElementById('sheet').classList.remove('open');
-    }
-
-    async function deletePlace(id) {
-      const target = places.find((p) => p.id === id);
-      if (!target) return;
-      if (!confirm(`Eliminare "${target.title}"${target.date ? ' (' + target.date + ')' : ''}?`)) return;
-
-      try {
-        await deleteMemoryRemote(id);
-        const key = hasValidCoords(target) ? coordKey(target) : null;
-        places = places.filter((p) => p.id !== id);
-        setStatus(`♥ Noi Due · ${places.length}`);
-        renderMarkers();
-        renderList();
-        if (key && activeGroupKey === key) {
-          const remaining = groupPlacesByCoord(places).get(key);
-          if (remaining && remaining.length) openGroupSheet(key);
-          else closeSheet();
-        }
-      } catch (err) {
-        alert(`Errore durante l'eliminazione (${err.message}).`);
-      }
-    }
-
-    function renderMarkers() {
-      markersLayer.clearLayers();
-      groupPlacesByCoord(places).forEach((group, key) => {
-        const first = group[0];
-        const marker = L.marker([Number(first.lat), Number(first.lng)], { icon: createHeartIcon(group.length) });
-        marker.on('click', () => {
-          map.flyTo([Number(first.lat), Number(first.lng)], Math.max(map.getZoom(), 15), { duration: 0.6 });
-          openGroupSheet(key);
-        });
-        marker.addTo(markersLayer);
-      });
-    }
-
-    function refreshMap() {
-      map.invalidateSize();
-      renderMarkers();
-    }
-
-    function renderList() {
-      const container = document.getElementById('places-list');
-      container.innerHTML = '';
-
-      if (!places.length) {
-        container.innerHTML = '<p class="meta">Nessun ricordo salvato. Tocca "+ Aggiungi" per iniziare.</p>';
-        return;
-      }
-
-      places.forEach((place) => {
-        const card = document.createElement('article');
-        card.className = 'place-card';
-
-        const thumb = document.createElement('img');
-        thumb.className = 'place-thumb';
-        thumb.alt = place.title;
-        thumb.src = (place.photos && place.photos[0])
-          ? place.photos[0]
-          : 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#FFE5EA"/><text x="50%" y="56%" dominant-baseline="middle" text-anchor="middle" font-size="44" fill="#FF375F">♥</text></svg>');
-
-        const info = document.createElement('div');
-        info.className = 'place-info';
-        info.innerHTML = `
-          <div class="place-title">${place.title}</div>
-          <div class="place-addr">${place.address}${place.date ? ' · ' + place.date : ''}</div>
-        `;
-
-        const actions = document.createElement('div');
-        actions.className = 'card-actions';
-
-        const mapBtn = document.createElement('button');
-        mapBtn.className = 'map-link-btn';
-        mapBtn.textContent = 'Vedi sulla mappa';
-        mapBtn.addEventListener('click', () => {
-          if (!hasValidCoords(place)) return;
-          switchTab('map');
-          setTimeout(() => {
-            refreshMap();
-            map.flyTo([Number(place.lat), Number(place.lng)], 16, { duration: 0.7 });
-            openGroupSheet(coordKey(place), place.id);
-          }, 120);
-        });
-
-        const delBtn = document.createElement('button');
-        delBtn.className = 'delete-btn';
-        delBtn.style.marginTop = '0';
-        delBtn.textContent = 'Elimina';
-        delBtn.addEventListener('click', () => deletePlace(place.id));
-
-        actions.appendChild(mapBtn);
-        actions.appendChild(delBtn);
-        info.appendChild(actions);
-        card.appendChild(thumb);
-        card.appendChild(info);
-        container.appendChild(card);
-      });
-    }
-
-    function switchTab(tab) {
-      document.querySelectorAll('.nav-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
-      document.getElementById('map-view').classList.toggle('active', tab === 'map');
-      document.getElementById('list-view').classList.toggle('active', tab === 'list');
-      if (tab === 'map') setTimeout(refreshMap, 80);
-      else { closeSheet(); renderList(); }
-    }
-
-    async function geocodeAddress(query) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
-      try {
-        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
-        const res = await fetch(url, { signal: controller.signal, headers: { 'Accept': 'application/json' } });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (!Array.isArray(data) || !data.length) return null;
-        const lat = parseFloat(data[0].lat);
-        const lng = parseFloat(data[0].lon);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-        return { lat, lng };
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-
-    document.querySelectorAll('.nav-btn').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
-    document.getElementById('close-sheet').addEventListener('click', closeSheet);
-    document.getElementById('delete-sheet-place').addEventListener('click', () => {
-      if (activePlaceId) deletePlace(activePlaceId);
-    });
-
-    const modal = document.getElementById('modal-backdrop');
-    const openModal = () => {
-      document.getElementById('place-date').value = new Date().toISOString().slice(0, 10);
-      modal.classList.add('open');
-    };
-    const closeModal = () => modal.classList.remove('open');
-
-    document.getElementById('open-add-map').addEventListener('click', openModal);
-    document.getElementById('open-add-list').addEventListener('click', openModal);
-    document.getElementById('cancel-add').addEventListener('click', closeModal);
-
-    document.getElementById('add-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (SUPABASE_ANON_KEY === 'sb_publishable_7Gk2llLGhvsY-nvl72r0Ow_KtUADjCf') {
-        alert('Inserisci prima SUPABASE_ANON_KEY in index.html.');
-        return;
-      }
-
-      const title = document.getElementById('place-title').value.trim();
-      const address = document.getElementById('place-addr').value.trim();
-      const date = document.getElementById('place-date').value || new Date().toISOString().slice(0, 10);
-      const note = document.getElementById('place-note').value.trim();
-      const submitBtn = e.target.querySelector('button[type="submit"]');
-
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Salvo...';
-
-      try {
-        let coords = await geocodeAddress(address);
-        if (!coords) coords = await geocodeAddress(`${title}, ${address}`);
-        if (!coords) {
-          alert('Indirizzo non trovato. Controlla via, civico, CAP e città.');
-          return;
-        }
-
-        const id = 'place-' + Date.now();
-        const files = Array.from(document.getElementById('place-photos').files || []);
-        const photos = [];
-        for (let i = 0; i < files.length; i++) {
-          photos.push(await uploadPhoto(files[i], id, i));
-        }
-
-        const dbRecord = {
-          id,
-          title,
-          address,
-          memory_date: date,
-          lat: coords.lat,
-          lng: coords.lng,
-          note,
-          photos
-        };
-
-        await insertMemory(dbRecord);
-        const uiPlace = { id, title, address, date, lat: coords.lat, lng: coords.lng, note, photos };
-        places.unshift(uiPlace);
-        setStatus(`♥ Noi Due · ${places.length}`);
-        renderMarkers();
-        renderList();
-        e.target.reset();
-        closeModal();
-        switchTab('map');
-        map.flyTo([coords.lat, coords.lng], 16, { duration: 0.7 });
-        openGroupSheet(coordKey(uiPlace), uiPlace.id);
-      } catch (err) {
-        const msg = err && err.name === 'AbortError'
-          ? 'La ricerca dell’indirizzo ha impiegato troppo tempo.'
-          : `Errore: ${err && err.message ? err.message : 'connessione'}`;
-        alert(msg);
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Salva';
-      }
-    });
-
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
-    }
-
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && document.getElementById('map-view').classList.contains('active')) {
-        setTimeout(refreshMap, 150);
-      }
-    });
-    window.addEventListener('pageshow', () => setTimeout(refreshMap, 150));
-
-    window.addEventListener('load', () => {
-      setTimeout(refreshMap, 150);
-      fetchPlacesFromSupabase();
-    });
-  </script>
-</body>
-</html>
+        headers: headers({ 'Content
